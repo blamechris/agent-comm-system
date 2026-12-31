@@ -526,33 +526,22 @@ Configuration files:
 
 ### CI/CD Pipeline
 
-The project uses GitHub Actions with a hybrid runner system that automatically selects between self-hosted and GitHub-hosted runners for optimal quota management.
+The project uses GitHub Actions. Lint, type-check, test and build always run on GitHub-hosted Windows (`windows-latest`), including for fork pull requests. A lightweight hosted Linux job checks whether CI should be skipped before the Windows jobs start.
 
-#### Runner Selection
+#### Skipping CI
 
-**Automatic (day-based)**:
-
-- Days 1-25: Self-hosted runner (fast feedback, no quota cost)
-- Days 26-31: GitHub-hosted runners (ubuntu-latest)
-- Resets automatically on the first of each month
-
-**Manual Override (commit message flags)**:
+Add `[skip-ci]` to a push commit message or pull request title to skip the validation jobs:
 
 ```bash
-# Force self-hosted runner
-git commit -m "feat: Add feature [self-hosted]"
-
-# Force GitHub-hosted runner
-git commit -m "fix: Quick fix [github]"
-
-# Skip CI entirely
 git commit -m "docs: Update README [skip-ci]"
 ```
 
-**Manual Dispatch**:
+To run CI manually, go to Actions → CI → Run workflow and choose `runner_mode`:
 
-- Go to Actions → Select workflow → Run workflow
-- Choose runner_mode: `auto` / `self-hosted` / `github` / `skip`
+- `auto` (default): Run the validation jobs on hosted Windows.
+- `skip`: Skip the validation jobs.
+
+Runner selection does not depend on the date or commit message flags.
 
 #### CI Checks
 

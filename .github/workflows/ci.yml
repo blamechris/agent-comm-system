@@ -8,14 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       runner_mode:
-        description: "Runner selection"
+        description: "Run CI on hosted Windows (auto) or skip"
         required: false
         default: "auto"
         type: choice
         options:
           - auto
-          - self-hosted
-          - github
           - skip
 
 jobs:
@@ -23,14 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       should-skip: ${{ steps.runner-logic.outputs.should-skip }}
-      runner-type: ${{ steps.runner-logic.outputs.runner-type }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 10  # Fetch recent commits to check messages
-
-      - name: Determine runner
+      - name: Check skip conditions
         id: runner-logic
         # Free-text event values (commit message, PR title) must reach the shell
         # via env, never ${{ }} interpolation inside run: — backticks or <angle
@@ -38,94 +30,35 @@ jobs:
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          RUNNER_MODE: ${{ github.event.inputs.runner_mode }}
         run: |
-          echo "Event name: ${{ github.event_name }}"
-          echo "Commit message: $COMMIT_MSG"
-          echo "PR title: $PR_TITLE"
-
           if [[ -n "$COMMIT_MSG" && "$COMMIT_MSG" == *"[skip-ci]"* ]]; then
             echo "Skipping CI due to [skip-ci] in commit message"
-            echo "should-skip=true" >> $GITHUB_OUTPUT
+            echo "should-skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           if [[ -n "$PR_TITLE" && "$PR_TITLE" == *"[skip-ci]"* ]]; then
             echo "Skipping CI due to [skip-ci] in PR title"
-            echo "should-skip=true" >> $GITHUB_OUTPUT
+            echo "should-skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           # Manual override
-          if [[ "${{ github.event.inputs.runner_mode }}" == "skip" ]]; then
+          if [[ "$RUNNER_MODE" == "skip" ]]; then
             echo "Skipping CI due to manual override"
-            echo "should-skip=true" >> $GITHUB_OUTPUT
+            echo "should-skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          echo "should-skip=false" >> $GITHUB_OUTPUT
+          echo "should-skip=false" >> "$GITHUB_OUTPUT"
 
-          # Fork PRs never reach the self-hosted runner: their edited workflow
-          # and commit messages are attacker-controlled, so routing must not
-          # depend on them. Same-repo PRs and pushes are unaffected.
-          if [[ "${{ github.event_name }}" == "pull_request" && "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]]; then
-            echo "Fork PR - forcing hosted runner"
-            echo "runner-type=github" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Check for manual runner selection
-          if [[ "${{ github.event.inputs.runner_mode }}" != "" && "${{ github.event.inputs.runner_mode }}" != "auto" ]]; then
-            echo "Using manual runner selection: ${{ github.event.inputs.runner_mode }}"
-            echo "runner-type=${{ github.event.inputs.runner_mode }}" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # For PR events, check recent commit messages
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            echo "Checking recent commit messages for runner flags..."
-
-            # Check last 10 commits for [github] or [self-hosted] flags
-            if git log -10 --pretty=format:%s | grep -q "\[github\]"; then
-              echo "Found [github] flag in recent commits"
-              echo "runner-type=github" >> $GITHUB_OUTPUT
-              exit 0
-            fi
-
-            if git log -10 --pretty=format:%s | grep -q "\[self-hosted\]"; then
-              echo "Found [self-hosted] flag in recent commits"
-              echo "runner-type=self-hosted" >> $GITHUB_OUTPUT
-              exit 0
-            fi
-          fi
-
-          # Check commit message flags (for push events)
-          if [[ -n "$COMMIT_MSG" && "$COMMIT_MSG" == *"[self-hosted]"* ]]; then
-            echo "Using self-hosted runner (from commit message)"
-            echo "runner-type=self-hosted" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          if [[ -n "$COMMIT_MSG" && "$COMMIT_MSG" == *"[github]"* ]]; then
-            echo "Using GitHub runner (from commit message)"
-            echo "runner-type=github" >> $GITHUB_OUTPUT
-            exit 0
-          fi
-
-          # Auto-select based on day of month
-          day=$(date +%d)
-          echo "Auto-selecting runner based on day: $day"
-          if [ $day -le 25 ]; then
-            echo "Using self-hosted runner (day <= 25)"
-            echo "runner-type=self-hosted" >> $GITHUB_OUTPUT
-          else
-            echo "Using GitHub runner (day > 25)"
-            echo "runner-type=github" >> $GITHUB_OUTPUT
-          fi
+          # All validation jobs use hosted Windows, including fork PRs.
 
   lint:
     needs: determine-runner
     if: needs.determine-runner.outputs.should-skip != 'true'
-    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'windows-latest' }}
+    runs-on: windows-latest
     steps:
       - name: Configure Git line endings
         run: |
@@ -134,6 +67,8 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -156,7 +91,7 @@ jobs:
   type-check:
     needs: determine-runner
     if: needs.determine-runner.outputs.should-skip != 'true'
-    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'windows-latest' }}
+    runs-on: windows-latest
     steps:
       - name: Configure Git line endings
         run: |
@@ -165,6 +100,8 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -184,7 +121,7 @@ jobs:
   test:
     needs: determine-runner
     if: needs.determine-runner.outputs.should-skip != 'true'
-    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'windows-latest' }}
+    runs-on: windows-latest
     steps:
       - name: Configure Git line endings
         run: |
@@ -193,6 +130,8 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -223,7 +162,7 @@ jobs:
   build:
     needs: determine-runner
     if: needs.determine-runner.outputs.should-skip != 'true'
-    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'windows-latest' }}
+    runs-on: windows-latest
     steps:
       - name: Configure Git line endings
         run: |
@@ -232,6 +171,8 @@ jobs:
 
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -249,8 +190,7 @@ jobs:
         run: npm run build
 
       - name: Verify build output
-        # Node, not bash: this job also runs on the self-hosted Windows runner,
-        # whose default shell is PowerShell and which has no usable bash.
+        # Use Node so this check works in the Windows default PowerShell shell.
         run: >-
           node -e "if (!require('fs').existsSync('dist/index.js')) {
           console.error('Build failed: dist/index.js not found'); process.exit(1); }
