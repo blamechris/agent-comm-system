@@ -125,7 +125,7 @@ jobs:
   lint:
     needs: determine-runner
     if: needs.determine-runner.outputs.should-skip != 'true'
-    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'windows-latest' }}
     steps:
       - name: Configure Git line endings
         run: |
@@ -156,7 +156,7 @@ jobs:
   type-check:
     needs: determine-runner
     if: needs.determine-runner.outputs.should-skip != 'true'
-    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'windows-latest' }}
     steps:
       - name: Configure Git line endings
         run: |
@@ -184,7 +184,7 @@ jobs:
   test:
     needs: determine-runner
     if: needs.determine-runner.outputs.should-skip != 'true'
-    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'windows-latest' }}
     steps:
       - name: Configure Git line endings
         run: |
@@ -223,7 +223,7 @@ jobs:
   build:
     needs: determine-runner
     if: needs.determine-runner.outputs.should-skip != 'true'
-    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
+    runs-on: ${{ needs.determine-runner.outputs.runner-type == 'self-hosted' && 'self-hosted' || 'windows-latest' }}
     steps:
       - name: Configure Git line endings
         run: |
